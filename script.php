@@ -74,7 +74,11 @@ class PlgSystemAdminPathInstallerScript
 		$app      = Factory::getApplication();
 		$clientIp = (string) $app->getInput()->server->get('REMOTE_ADDR', '');
 
-		$app->getLanguage()->load('plg_system_adminpath', JPATH_ADMINISTRATOR);
+		// Языковой файл плагина может лежать и в site-, и в administrator-каталоге,
+		// в зависимости от того, установлен пакет или разложены файлы вручную.
+		$language = Factory::getLanguage();
+		$language->load('plg_system_adminpath', JPATH_ADMINISTRATOR, null, true, true);
+		$language->load('plg_system_adminpath', JPATH_SITE, null, true, true);
 
 		$pluginId = 0;
 		$params   = [];
@@ -136,24 +140,34 @@ class PlgSystemAdminPathInstallerScript
 
 		if ($secret !== '')
 		{
-			$adminUrl = Uri::root() . 'administrator?' . $secret;
+			$adminUrl     = Uri::root() . 'administrator?' . $secret;
+			$adminUrlHtml = htmlspecialchars($adminUrl, ENT_QUOTES, 'UTF-8');
 
-			$app->enqueueMessage(
-				Text::sprintf(
-					'PLG_SYSTEM_ADMINPATH_INSTALL_MESSAGE',
-					htmlspecialchars($adminUrl, ENT_QUOTES, 'UTF-8'),
-					$settingsUrl
-				),
-				'notice'
-			);
+			$message = Text::sprintf('PLG_SYSTEM_ADMINPATH_INSTALL_MESSAGE', $adminUrlHtml, $settingsUrl);
+
+			// Языковой файл может быть недоступен в контексте установщика:
+			// показываем текст без перевода, но не сырой ключ.
+			if (strpos($message, 'PLG_SYSTEM_ADMINPATH_INSTALL_MESSAGE') !== false)
+			{
+				$message = '<strong>Admin Path:</strong> ваш адрес админки: <a href="' . $adminUrlHtml . '">' . $adminUrlHtml
+					. '</a><br>Сохраните эту ссылку: без неё вход только с IP из белого списка.<br>'
+					. '<a href="' . $settingsUrl . '">Настройки плагина</a>';
+			}
+
+			$app->enqueueMessage($message, 'notice');
 
 			return;
 		}
 
-		$app->enqueueMessage(
-			Text::sprintf('PLG_SYSTEM_ADMINPATH_SETTINGS_MESSAGE', $settingsUrl),
-			'warning'
-		);
+		$message = Text::sprintf('PLG_SYSTEM_ADMINPATH_SETTINGS_MESSAGE', $settingsUrl);
+
+		if (strpos($message, 'PLG_SYSTEM_ADMINPATH_SETTINGS_MESSAGE') !== false)
+		{
+			$message = '<strong>Admin Path:</strong> секретный параметр не задан, блокировка прямого доступа выключена. '
+				. '<a href="' . $settingsUrl . '">Открыть настройки плагина</a>.';
+		}
+
+		$app->enqueueMessage($message, 'warning');
 	}
 
 	/**
