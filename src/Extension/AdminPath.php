@@ -141,7 +141,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 			return;
 		}
 		
-		$secretParam  = $this->params->get('secret_path', 'secretadmin');
+		$secretParam  = trim((string) $this->params->get('secret_path', ''));
 		$blockDirect  = (bool) $this->params->get('block_direct', 0);
 		$redirectType = $this->params->get('redirect_type', '404');
 		$customUrl    = $this->params->get('custom_redirect_url', '');
@@ -176,7 +176,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		$allParams = $input->getArray();
 
 		// Проверяем наличие секретного параметра
-		$hasSecretParam = isset($allParams[$secretParam]);
+		$hasSecretParam = $secretParam !== '' && isset($allParams[$secretParam]);
 
 		// Был ли доступ в сессии до этого запроса (нужно для определения "входа")
 		$hadSessionAccess = (bool) $session->get('adminpath_allowed', 0);
@@ -218,7 +218,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		}
 
 		// Если прямой доступ заблокирован
-		if ($blockDirect && !$allowed)
+		if ($blockDirect && !$allowed && $secretParam !== '')
 		{
 			$root = Uri::root();
 
@@ -262,32 +262,67 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 
 		if ($ipPrompt && !$ipAllowed && $isLogged && isset($_COOKIE['adminpath_show_prompt']))
 		{
-			$pluginId = 0;
-
-			try
-			{
-				$record = \Joomla\CMS\Extension\ExtensionHelper::getExtensionRecord('adminpath', 'plugin', null, 'system');
-				$pluginId = $record ? (int) $record->extension_id : 0;
-			}
-			catch (\Throwable $e)
-			{
-				$pluginId = 0;
-			}
-
-			$settingsUrl = 'index.php?option=com_plugins&task=plugin.edit';
-
-			if ($pluginId > 0)
-			{
-				$settingsUrl .= '&extension_id=' . $pluginId . '&add_ip=' . urlencode($clientIp);
-			}
-
-			$message = Text::sprintf('PLG_SYSTEM_ADMINPATH_IP_PROMPT_MESSAGE', $clientIp, $settingsUrl);
+			$message = Text::sprintf(
+				'PLG_SYSTEM_ADMINPATH_IP_PROMPT_MESSAGE',
+				$clientIp,
+				$this->getSettingsUrl($clientIp)
+			);
 
 			$app->enqueueMessage($message, 'notice');
 
 			// Удаляем куку, чтобы не показывать повторно
 			setcookie('adminpath_show_prompt', '', time() - 3600, '/');
 		}
+
+		// Секрет не задан - блокировка не работает, предупреждаем администратора
+		if ($blockDirect && $secretParam === '' && $isLogged
+			&& !$session->get('adminpath_no_secret_warned', 0))
+		{
+			$session->set('adminpath_no_secret_warned', 1);
+
+			$app->enqueueMessage(
+				Text::sprintf('PLG_SYSTEM_ADMINPATH_NO_SECRET_WARNING', $this->getSettingsUrl()),
+				'warning'
+			);
+		}
+	}
+
+	/**
+	 * Возвращает ссылку на настройки плагина.
+	 *
+	 * @param   string  $clientIp  IP для автоподстановки в белый список
+	 *
+	 * @return  string
+	 *
+	 * @since   1.1.1
+	 */
+	private function getSettingsUrl(string $clientIp = ''): string
+	{
+		$pluginId = 0;
+
+		try
+		{
+			$record   = \Joomla\CMS\Extension\ExtensionHelper::getExtensionRecord('adminpath', 'plugin', null, 'system');
+			$pluginId = $record ? (int) $record->extension_id : 0;
+		}
+		catch (\Throwable $e)
+		{
+			$pluginId = 0;
+		}
+
+		$url = 'index.php?option=com_plugins&task=plugin.edit';
+
+		if ($pluginId > 0)
+		{
+			$url .= '&extension_id=' . $pluginId;
+		}
+
+		if ($clientIp !== '')
+		{
+			$url .= '&add_ip=' . urlencode($clientIp);
+		}
+
+		return $url;
 	}
 
 	/**
