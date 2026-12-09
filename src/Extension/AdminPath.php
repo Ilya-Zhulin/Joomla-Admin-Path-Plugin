@@ -11,6 +11,7 @@
 
 namespace Joomla\Plugin\System\AdminPath\Extension;
 
+use Joomla\CMS\Application\CMSApplicationInterface;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
@@ -150,7 +151,6 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		$input       = $app->getInput();
 		$session     = $app->getSession();
 		$uri         = Uri::getInstance();
-		$currentPath = $uri->getPath();
 
 		// Запоминаем IP из ссылки напоминания: Joomla может перенаправить
 		// на страницу настроек без этого параметра в URL.
@@ -220,27 +220,31 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		// Если прямой доступ заблокирован
 		if ($blockDirect && !$allowed)
 		{
-			// Предотвращаем циклический редирект
-			if (strpos($currentPath, '404') === false &&
-				strpos($currentPath, 'error') === false)
+			$root = Uri::root();
+
+			switch ($redirectType)
 			{
-				$root = Uri::root();
-
-				switch ($redirectType)
-				{
-					case 'home':
-						$redirectUrl = $root;
-						break;
-					case 'custom':
-						$redirectUrl = $customUrl ?: $root;
-						break;
-					default:
-						$redirectUrl = $root . '404';
-						break;
-				}
-
-				$app->redirect($redirectUrl);
+				case 'home':
+					$redirectUrl = $root;
+					break;
+				case 'custom':
+					$redirectUrl = $customUrl ?: $root;
+					break;
+				default:
+					// Отдаём 404 сразу, без редиректа: цикла быть не может,
+					// а бот не получает лишний сигнал о существовании админки.
+					$this->renderNotFound($app);
+					return;
 			}
+
+			// Редирект внутрь админки даст бесконечный цикл
+			if ($this->isAdminUrl($redirectUrl))
+			{
+				$this->renderNotFound($app);
+				return;
+			}
+
+			$app->redirect($redirectUrl);
 		}
 
 		// Прямой вход (без секрета) повторного пользователя - отложим напоминание
@@ -366,5 +370,114 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		}
 	}
 
+	/**
+	 * Отдаёт ответ 404 напрямую, не через обработчик ошибок Joomla.
+	 *
+	 * В режиме offline ядро Joomla (ExceptionHandler) превращает 404
+	 * в редирект на index.php, что в админке даёт бесконечный цикл.
+	 *
+	 * @param   CMSApplicationInterface  $app  Приложение
+	 *
+	 * @return  void
+	 *
+	 * @since   1.1.1
+	 */
+	private function renderNotFound(CMSApplicationInterface $app): void
+	{
+		$body = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+			. '<title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>';
 
+		$app->setHeader('Status', '404 Not Found', true);
+		$app->setHeader('Content-Type', 'text/html; charset=utf-8', true);
+		$app->setHeader('Content-Length', (string) \strlen($body), true);
+		$app->sendHeaders();
+
+		echo $body;
+
+		$app->close();
+	}
+
+	/**
+	 * Проверяет, ведёт ли URL внутрь клиента administrator.
+	 * Нужно, чтобы редирект не создавал бесконечный цикл.
+	 *
+	 * @param   string  $url  Абсолютный или относительный URL
+	 *
+	 * @return  boolean
+	 *
+	 * @since   1.1.1
+	 */
+	private function isAdminUrl(string $url): bool
+	{
+		$url = trim($url);
+
+		// Пустая цель означает текущую страницу — это цикл
+		if ($url === '')
+		{
+			return true;
+		}
+
+		// Относительный путь Joomla разворачивает от базового URL приложения,
+		// т.е. в админке "index.php" превращается в "/administrator/index.php".
+		if (!preg_match('#^[a-z][a-z0-9+.\-]*://#i', $url) && $url[0] !== '/')
+		{
+			$url = rtrim(Uri::base(true), '/') . '/' . $url;
+		}
+
+		try
+		{
+			$target = Uri::getInstance($url);
+		}
+		catch (\Throwable $e)
+		{
+			return true;
+		}
+
+		$targetHost = strtolower($target->getHost());
+		$siteHost   = strtolower(Uri::getInstance()->getHost());
+
+		// Чужой сайт — цикла в админке быть не может
+		if ($targetHost !== '' && $siteHost !== '' && $targetHost !== $siteHost)
+		{
+			return false;
+		}
+
+		$targetPath = '/' . ltrim($this->normalisePath($target->getPath()), '/');
+		$adminPath  = '/' . trim(Uri::base(true), '/');
+
+		return $targetPath === $adminPath
+			|| strpos($targetPath . '/', $adminPath . '/') === 0;
+	}
+
+	/**
+	 * Убирает из пути сегменты "." и "..".
+	 *
+	 * @param   string  $path  Путь URL
+	 *
+	 * @return  string
+	 *
+	 * @since   1.1.1
+	 */
+	private function normalisePath(string $path): string
+	{
+		$parts = [];
+
+		foreach (explode('/', str_replace('\\', '/', $path)) as $part)
+		{
+			if ($part === '' || $part === '.')
+			{
+				continue;
+			}
+
+			if ($part === '..')
+			{
+				array_pop($parts);
+				continue;
+			}
+
+			$parts[] = $part;
+		}
+
+		return implode('/', $parts);
+	}
 }
