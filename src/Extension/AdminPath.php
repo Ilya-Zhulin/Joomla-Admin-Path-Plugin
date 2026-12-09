@@ -348,58 +348,16 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 				);
 
 				// Автоподстановка IP текущего администратора в белый список.
-				// IP берётся только из REMOTE_ADDR, параметры URL не используются.
-				$addIp = (bool) $this->params->get('ip_prompt', 0)
-					? trim((string) $app->getInput()->server->get('REMOTE_ADDR', ''))
-					: '';
+				// IP передаётся в JS, данные формы не изменяются: любая правка
+				// $data->params приводила к пустым полям и сбросу настроек.
+				$clientIp = trim((string) $app->getInput()->server->get('REMOTE_ADDR', ''));
 
-				if ($addIp !== '')
+				if ($clientIp !== '' && (bool) $this->params->get('ip_prompt', 0))
 				{
-					$params = $this->normaliseParams($data->params ?? []);
-
-					$current = (string) ($params['allowed_ips'] ?? $form->getValue('allowed_ips', 'params'));
-					$ips     = array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $current))));
-
-					if (!in_array($addIp, $ips, true))
-					{
-						$ips[]  = $addIp;
-						$merged = implode("\n", $ips);
-
-						// Меняем данные до bind, иначе значение перезапишется из БД.
-						// Форма ожидает массив (PluginModel отдаёт Registry::toArray()),
-						// строка JSON приводит к пустым полям и сбросу параметров при сохранении.
-						$params['allowed_ips'] = $merged;
-						$data->params          = $params;
-
-						$form->setValue('allowed_ips', 'params', $merged);
-					}
+					$app->getDocument()->addScriptOptions('plg_system_adminpath', ['ip' => $clientIp]);
 				}
 			}
 		}
-	}
-
-	/**
-	 * Приводит параметры плагина к массиву.
-	 *
-	 * @param   mixed  $params  Массив, Registry или JSON-строка
-	 *
-	 * @return  array
-	 *
-	 * @since   1.2.0
-	 */
-	private function normaliseParams($params): array
-	{
-		if ($params instanceof \Joomla\Registry\Registry)
-		{
-			return $params->toArray();
-		}
-
-		if (is_array($params))
-		{
-			return $params;
-		}
-
-		return json_decode((string) $params, true) ?: [];
 	}
 
 	/**

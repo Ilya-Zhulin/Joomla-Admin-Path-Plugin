@@ -192,11 +192,38 @@
         });
     };
 
+    // Подстановка текущего IP администратора в белый список (данные приходят из PHP)
+    function prefillAllowedIp() {
+        const options = (typeof Joomla !== 'undefined' && Joomla.getOptions)
+            ? Joomla.getOptions('plg_system_adminpath')
+            : null;
+        const ip = options && options.ip ? String(options.ip).trim() : '';
+
+        if (!ip) {
+            return;
+        }
+
+        const field = document.getElementById('jform_params_allowed_ips');
+
+        if (!field) {
+            return;
+        }
+
+        const ips = field.value.split(/[\r\n,;]+/).map(s => s.trim()).filter(Boolean);
+
+        if (!ips.includes(ip)) {
+            ips.push(ip);
+            field.value = ips.join('\n');
+        }
+    }
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function () {
             initAdminPath();
+            prefillAllowedIp();
         });
     } else {
         initAdminPath();
+        prefillAllowedIp();
     }
 })();
