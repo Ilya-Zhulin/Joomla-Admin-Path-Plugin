@@ -371,15 +371,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 
 				if ($addIp !== '')
 				{
-					// Данные формы: params может быть строкой JSON либо массивом
-					$params = [];
-
-					if (isset($data->params))
-					{
-						$params = is_array($data->params)
-							? $data->params
-							: (json_decode((string) $data->params, true) ?: []);
-					}
+					$params = $this->normaliseParams($data->params ?? []);
 
 					$current = (string) ($params['allowed_ips'] ?? $form->getValue('allowed_ips', 'params'));
 					$ips     = array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $current))));
@@ -389,12 +381,11 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 						$ips[]  = $addIp;
 						$merged = implode("\n", $ips);
 
-						// Меняем данные до bind, иначе значение перезапишется из БД
-						if (isset($data->params))
-						{
-							$params['allowed_ips'] = $merged;
-							$data->params          = json_encode($params);
-						}
+						// Меняем данные до bind, иначе значение перезапишется из БД.
+						// Форма ожидает массив (PluginModel отдаёт Registry::toArray()),
+						// строка JSON приводит к пустым полям и сбросу параметров при сохранении.
+						$params['allowed_ips'] = $merged;
+						$data->params          = $params;
 
 						$form->setValue('allowed_ips', 'params', $merged);
 					}
@@ -403,6 +394,30 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 				}
 			}
 		}
+	}
+
+	/**
+	 * Приводит параметры плагина к массиву.
+	 *
+	 * @param   mixed  $params  Массив, Registry или JSON-строка
+	 *
+	 * @return  array
+	 *
+	 * @since   1.1.1
+	 */
+	private function normaliseParams($params): array
+	{
+		if ($params instanceof \Joomla\Registry\Registry)
+		{
+			return $params->toArray();
+		}
+
+		if (is_array($params))
+		{
+			return $params;
+		}
+
+		return json_decode((string) $params, true) ?: [];
 	}
 
 	/**
