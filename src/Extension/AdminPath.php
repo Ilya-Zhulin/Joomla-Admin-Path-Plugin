@@ -286,7 +286,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 *
 	 * @return  string
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function getSettingsUrl(): string
 	{
@@ -385,7 +385,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 *
 	 * @return  array
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function normaliseParams($params): array
 	{
@@ -412,7 +412,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 *
 	 * @return  void
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function renderNotFound(CMSApplicationInterface $app): void
 	{
@@ -437,7 +437,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 *
 	 * @return  boolean
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function isAdminUrl(string $url): bool
 	{
@@ -488,7 +488,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 *
 	 * @return  string
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function normalisePath(string $path): string
 	{

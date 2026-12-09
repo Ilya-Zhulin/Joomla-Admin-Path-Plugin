@@ -175,7 +175,7 @@ class PlgSystemAdminPathInstallerScript
 	 *
 	 * @return  string
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function generateSecret(): string
 	{
@@ -196,7 +196,7 @@ class PlgSystemAdminPathInstallerScript
 	 *
 	 * @return  array
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function splitIps(string $value): array
 	{
@@ -216,7 +216,7 @@ class PlgSystemAdminPathInstallerScript
 	 *
 	 * @return  void
 	 *
-	 * @since   1.1.1
+	 * @since   1.2.0
 	 */
 	private function saveParams(int $pluginId, array $params): void
 	{
