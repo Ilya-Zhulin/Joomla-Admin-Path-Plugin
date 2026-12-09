@@ -152,14 +152,8 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		$session     = $app->getSession();
 		$uri         = Uri::getInstance();
 
-		// Запоминаем IP из ссылки напоминания: Joomla может перенаправить
-		// на страницу настроек без этого параметра в URL.
-		$addIp = trim((string) $input->getString('add_ip', ''));
-
-		if ($addIp !== '')
-		{
-			$session->set('adminpath_add_ip', $addIp);
-		}
+		// Секрет приходит в URL, поэтому не отдаём адрес через Referer
+		$app->setHeader('Referrer-Policy', 'no-referrer', true);
 
 		// IP клиента. REMOTE_ADDR надёжнее заголовков (их можно подделать).
 		// При работе за прокси/Cloudflare замените на доверенный заголовок.
@@ -265,7 +259,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 			$message = Text::sprintf(
 				'PLG_SYSTEM_ADMINPATH_IP_PROMPT_MESSAGE',
 				$clientIp,
-				$this->getSettingsUrl($clientIp)
+				$this->getSettingsUrl()
 			);
 
 			$app->enqueueMessage($message, 'notice');
@@ -290,13 +284,11 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	/**
 	 * Возвращает ссылку на настройки плагина.
 	 *
-	 * @param   string  $clientIp  IP для автоподстановки в белый список
-	 *
 	 * @return  string
 	 *
 	 * @since   1.1.1
 	 */
-	private function getSettingsUrl(string $clientIp = ''): string
+	private function getSettingsUrl(): string
 	{
 		$pluginId = 0;
 
@@ -315,11 +307,6 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		if ($pluginId > 0)
 		{
 			$url .= '&extension_id=' . $pluginId;
-		}
-
-		if ($clientIp !== '')
-		{
-			$url .= '&add_ip=' . urlencode($clientIp);
 		}
 
 		return $url;
@@ -360,14 +347,11 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 					['core']
 				);
 
-				// Автоподстановка IP из ссылки напоминания.
-				// Joomla может перенаправить без add_ip в URL, поэтому берём из сессии.
-				$addIp = trim((string) $app->getSession()->get('adminpath_add_ip', ''));
-
-				if ($addIp === '')
-				{
-					$addIp = trim((string) $app->getInput()->getString('add_ip', ''));
-				}
+				// Автоподстановка IP текущего администратора в белый список.
+				// IP берётся только из REMOTE_ADDR, параметры URL не используются.
+				$addIp = (bool) $this->params->get('ip_prompt', 0)
+					? trim((string) $app->getInput()->server->get('REMOTE_ADDR', ''))
+					: '';
 
 				if ($addIp !== '')
 				{
@@ -389,8 +373,6 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 
 						$form->setValue('allowed_ips', 'params', $merged);
 					}
-
-					$app->getSession()->set('adminpath_add_ip', '');
 				}
 			}
 		}

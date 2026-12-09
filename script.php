@@ -132,11 +132,6 @@ class PlgSystemAdminPathInstallerScript
 			$settingsUrl .= '&extension_id=' . $pluginId;
 		}
 
-		if ($clientIp !== '')
-		{
-			$settingsUrl .= '&add_ip=' . urlencode($clientIp);
-		}
-
 		$secret = trim((string) ($params['secret_path'] ?? ''));
 
 		if ($secret !== '')
