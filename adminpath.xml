@@ -44,12 +44,12 @@
     <config>
         <fields name="params">
             <fieldset name="basic">
-                <field required="1" name="secret_path" type="text" default="secretadmin"
+                <field required="1" name="secret_path" type="text"
                        label="PLG_SYSTEM_ADMINPATH_SECRET_PATH_LABEL"
                        description="PLG_SYSTEM_ADMINPATH_SECRET_PATH_DESC" filter="cmd"/>
                 <field name="admin_url_display" type="note" class="alert alert-info admin_url_display" label="Dfi ehk"
                        description="PLG_SYSTEM_ADMINPATH_ADMIN_URL_DISPLAY_DESC"/>
-                <field name="block_direct" type="radio" default="0" label="PLG_SYSTEM_ADMINPATH_BLOCK_DIRECT_LABEL"
+                <field name="block_direct" type="radio" default="1" label="PLG_SYSTEM_ADMINPATH_BLOCK_DIRECT_LABEL"
                        description="PLG_SYSTEM_ADMINPATH_BLOCK_DIRECT_DESC">
                     <option value="0">JNO</option>
                     <option value="1">JYES</option>

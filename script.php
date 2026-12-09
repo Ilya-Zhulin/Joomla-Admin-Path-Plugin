@@ -20,6 +20,9 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
 use Joomla\CMS\Installer\InstallerAdapter;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Uri\Uri;
+use Joomla\Database\ParameterType;
 
 class PlgSystemAdminPathInstallerScript
 {
@@ -71,11 +74,6 @@ class PlgSystemAdminPathInstallerScript
 		$app      = Factory::getApplication();
 		$clientIp = (string) $app->getInput()->server->get('REMOTE_ADDR', '');
 
-		if ($clientIp === '')
-		{
-			return;
-		}
-
 		$app->getLanguage()->load('plg_system_adminpath', JPATH_ADMINISTRATOR);
 
 		$pluginId = 0;
@@ -93,28 +91,145 @@ class PlgSystemAdminPathInstallerScript
 			$params   = [];
 		}
 
-		// Если IP уже в белом списке - не предлагаем
-		$allowedIps = (string) ($params['allowed_ips'] ?? '');
-		$ipList     = $allowedIps !== ''
-			? array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $allowedIps))))
-			: [];
-
-		if (in_array($clientIp, $ipList, true))
+		// Первая установка: случайный секрет, IP установщика в белом списке,
+		// блокировка прямого доступа включена. При обновлении ничего не меняем.
+		if ($route === 'install')
 		{
-			return;
+			$changed = false;
+
+			if (trim((string) ($params['secret_path'] ?? '')) === '')
+			{
+				$params['secret_path'] = $this->generateSecret();
+				$changed               = true;
+			}
+
+			$ips = $this->splitIps((string) ($params['allowed_ips'] ?? ''));
+
+			if ($clientIp !== '' && !in_array($clientIp, $ips, true))
+			{
+				$ips[]  = $clientIp;
+				$changed = true;
+			}
+
+			$params['allowed_ips'] = implode("\n", $ips);
+
+			if (!isset($params['block_direct']))
+			{
+				$params['block_direct'] = '1';
+				$changed                = true;
+			}
+
+			if ($changed && $pluginId > 0)
+			{
+				$this->saveParams($pluginId, $params);
+			}
 		}
 
 		$settingsUrl = 'index.php?option=com_plugins&task=plugin.edit';
 
 		if ($pluginId > 0)
 		{
-			$settingsUrl .= '&extension_id=' . $pluginId . '&add_ip=' . urlencode($clientIp);
+			$settingsUrl .= '&extension_id=' . $pluginId;
+		}
+
+		if ($clientIp !== '')
+		{
+			$settingsUrl .= '&add_ip=' . urlencode($clientIp);
+		}
+
+		$secret = trim((string) ($params['secret_path'] ?? ''));
+
+		if ($secret !== '')
+		{
+			$adminUrl = Uri::root() . 'administrator?' . $secret;
+
+			$app->enqueueMessage(
+				Text::sprintf(
+					'PLG_SYSTEM_ADMINPATH_INSTALL_MESSAGE',
+					htmlspecialchars($adminUrl, ENT_QUOTES, 'UTF-8'),
+					$settingsUrl
+				),
+				'notice'
+			);
+
+			return;
 		}
 
 		$app->enqueueMessage(
-			\Joomla\CMS\Language\Text::sprintf('PLG_SYSTEM_ADMINPATH_IP_PROMPT_MESSAGE', $clientIp, $settingsUrl),
-			'notice'
+			Text::sprintf('PLG_SYSTEM_ADMINPATH_SETTINGS_MESSAGE', $settingsUrl),
+			'warning'
 		);
+	}
+
+	/**
+	 * Генерирует секретный параметр: только [a-z0-9], проходит фильтр cmd.
+	 *
+	 * @return  string
+	 *
+	 * @since   1.1.1
+	 */
+	private function generateSecret(): string
+	{
+		try
+		{
+			return bin2hex(random_bytes(6));
+		}
+		catch (\Throwable $e)
+		{
+			return substr(md5(uniqid('', true)), 0, 12);
+		}
+	}
+
+	/**
+	 * Разбирает список IP из строки.
+	 *
+	 * @param   string  $value  Значение поля
+	 *
+	 * @return  array
+	 *
+	 * @since   1.1.1
+	 */
+	private function splitIps(string $value): array
+	{
+		if (trim($value) === '')
+		{
+			return [];
+		}
+
+		return array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $value))));
+	}
+
+	/**
+	 * Сохраняет параметры плагина.
+	 *
+	 * @param   integer  $pluginId  ID расширения
+	 * @param   array    $params    Параметры
+	 *
+	 * @return  void
+	 *
+	 * @since   1.1.1
+	 */
+	private function saveParams(int $pluginId, array $params): void
+	{
+		try
+		{
+			$db    = Factory::getContainer()->get('DatabaseDriver');
+			$query = $db->getQuery(true)
+				->update($db->quoteName('#__extensions'))
+				->set($db->quoteName('params') . ' = :params')
+				->where($db->quoteName('extension_id') . ' = :id')
+				->bind(':params', json_encode($params))
+				->bind(':id', $pluginId, ParameterType::INTEGER);
+
+			$db->setQuery($query)->execute();
+		}
+		catch (\Throwable $e)
+		{
+			Factory::getApplication()->enqueueMessage(
+				'Notice: could not save plugin parameters. Please check them manually.',
+				'warning'
+			);
+		}
 	}
 
 	/**

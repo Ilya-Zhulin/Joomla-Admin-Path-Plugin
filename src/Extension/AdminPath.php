@@ -11,6 +11,7 @@
 
 namespace Joomla\Plugin\System\AdminPath\Extension;
 
+use Joomla\CMS\Application\CMSApplicationInterface;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
@@ -140,7 +141,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 			return;
 		}
 		
-		$secretParam  = $this->params->get('secret_path', 'secretadmin');
+		$secretParam  = trim((string) $this->params->get('secret_path', ''));
 		$blockDirect  = (bool) $this->params->get('block_direct', 0);
 		$redirectType = $this->params->get('redirect_type', '404');
 		$customUrl    = $this->params->get('custom_redirect_url', '');
@@ -150,7 +151,6 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		$input       = $app->getInput();
 		$session     = $app->getSession();
 		$uri         = Uri::getInstance();
-		$currentPath = $uri->getPath();
 
 		// Запоминаем IP из ссылки напоминания: Joomla может перенаправить
 		// на страницу настроек без этого параметра в URL.
@@ -176,7 +176,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		$allParams = $input->getArray();
 
 		// Проверяем наличие секретного параметра
-		$hasSecretParam = isset($allParams[$secretParam]);
+		$hasSecretParam = $secretParam !== '' && isset($allParams[$secretParam]);
 
 		// Был ли доступ в сессии до этого запроса (нужно для определения "входа")
 		$hadSessionAccess = (bool) $session->get('adminpath_allowed', 0);
@@ -218,29 +218,33 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		}
 
 		// Если прямой доступ заблокирован
-		if ($blockDirect && !$allowed)
+		if ($blockDirect && !$allowed && $secretParam !== '')
 		{
-			// Предотвращаем циклический редирект
-			if (strpos($currentPath, '404') === false &&
-				strpos($currentPath, 'error') === false)
+			$root = Uri::root();
+
+			switch ($redirectType)
 			{
-				$root = Uri::root();
-
-				switch ($redirectType)
-				{
-					case 'home':
-						$redirectUrl = $root;
-						break;
-					case 'custom':
-						$redirectUrl = $customUrl ?: $root;
-						break;
-					default:
-						$redirectUrl = $root . '404';
-						break;
-				}
-
-				$app->redirect($redirectUrl);
+				case 'home':
+					$redirectUrl = $root;
+					break;
+				case 'custom':
+					$redirectUrl = $customUrl ?: $root;
+					break;
+				default:
+					// Отдаём 404 сразу, без редиректа: цикла быть не может,
+					// а бот не получает лишний сигнал о существовании админки.
+					$this->renderNotFound($app);
+					return;
 			}
+
+			// Редирект внутрь админки даст бесконечный цикл
+			if ($this->isAdminUrl($redirectUrl))
+			{
+				$this->renderNotFound($app);
+				return;
+			}
+
+			$app->redirect($redirectUrl);
 		}
 
 		// Прямой вход (без секрета) повторного пользователя - отложим напоминание
@@ -258,32 +262,67 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 
 		if ($ipPrompt && !$ipAllowed && $isLogged && isset($_COOKIE['adminpath_show_prompt']))
 		{
-			$pluginId = 0;
-
-			try
-			{
-				$record = \Joomla\CMS\Extension\ExtensionHelper::getExtensionRecord('adminpath', 'plugin', null, 'system');
-				$pluginId = $record ? (int) $record->extension_id : 0;
-			}
-			catch (\Throwable $e)
-			{
-				$pluginId = 0;
-			}
-
-			$settingsUrl = 'index.php?option=com_plugins&task=plugin.edit';
-
-			if ($pluginId > 0)
-			{
-				$settingsUrl .= '&extension_id=' . $pluginId . '&add_ip=' . urlencode($clientIp);
-			}
-
-			$message = Text::sprintf('PLG_SYSTEM_ADMINPATH_IP_PROMPT_MESSAGE', $clientIp, $settingsUrl);
+			$message = Text::sprintf(
+				'PLG_SYSTEM_ADMINPATH_IP_PROMPT_MESSAGE',
+				$clientIp,
+				$this->getSettingsUrl($clientIp)
+			);
 
 			$app->enqueueMessage($message, 'notice');
 
 			// Удаляем куку, чтобы не показывать повторно
 			setcookie('adminpath_show_prompt', '', time() - 3600, '/');
 		}
+
+		// Секрет не задан - блокировка не работает, предупреждаем администратора
+		if ($blockDirect && $secretParam === '' && $isLogged
+			&& !$session->get('adminpath_no_secret_warned', 0))
+		{
+			$session->set('adminpath_no_secret_warned', 1);
+
+			$app->enqueueMessage(
+				Text::sprintf('PLG_SYSTEM_ADMINPATH_NO_SECRET_WARNING', $this->getSettingsUrl()),
+				'warning'
+			);
+		}
+	}
+
+	/**
+	 * Возвращает ссылку на настройки плагина.
+	 *
+	 * @param   string  $clientIp  IP для автоподстановки в белый список
+	 *
+	 * @return  string
+	 *
+	 * @since   1.1.1
+	 */
+	private function getSettingsUrl(string $clientIp = ''): string
+	{
+		$pluginId = 0;
+
+		try
+		{
+			$record   = \Joomla\CMS\Extension\ExtensionHelper::getExtensionRecord('adminpath', 'plugin', null, 'system');
+			$pluginId = $record ? (int) $record->extension_id : 0;
+		}
+		catch (\Throwable $e)
+		{
+			$pluginId = 0;
+		}
+
+		$url = 'index.php?option=com_plugins&task=plugin.edit';
+
+		if ($pluginId > 0)
+		{
+			$url .= '&extension_id=' . $pluginId;
+		}
+
+		if ($clientIp !== '')
+		{
+			$url .= '&add_ip=' . urlencode($clientIp);
+		}
+
+		return $url;
 	}
 
 	/**
@@ -332,15 +371,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 
 				if ($addIp !== '')
 				{
-					// Данные формы: params может быть строкой JSON либо массивом
-					$params = [];
-
-					if (isset($data->params))
-					{
-						$params = is_array($data->params)
-							? $data->params
-							: (json_decode((string) $data->params, true) ?: []);
-					}
+					$params = $this->normaliseParams($data->params ?? []);
 
 					$current = (string) ($params['allowed_ips'] ?? $form->getValue('allowed_ips', 'params'));
 					$ips     = array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $current))));
@@ -350,12 +381,11 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 						$ips[]  = $addIp;
 						$merged = implode("\n", $ips);
 
-						// Меняем данные до bind, иначе значение перезапишется из БД
-						if (isset($data->params))
-						{
-							$params['allowed_ips'] = $merged;
-							$data->params          = json_encode($params);
-						}
+						// Меняем данные до bind, иначе значение перезапишется из БД.
+						// Форма ожидает массив (PluginModel отдаёт Registry::toArray()),
+						// строка JSON приводит к пустым полям и сбросу параметров при сохранении.
+						$params['allowed_ips'] = $merged;
+						$data->params          = $params;
 
 						$form->setValue('allowed_ips', 'params', $merged);
 					}
@@ -366,5 +396,138 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 		}
 	}
 
+	/**
+	 * Приводит параметры плагина к массиву.
+	 *
+	 * @param   mixed  $params  Массив, Registry или JSON-строка
+	 *
+	 * @return  array
+	 *
+	 * @since   1.1.1
+	 */
+	private function normaliseParams($params): array
+	{
+		if ($params instanceof \Joomla\Registry\Registry)
+		{
+			return $params->toArray();
+		}
 
+		if (is_array($params))
+		{
+			return $params;
+		}
+
+		return json_decode((string) $params, true) ?: [];
+	}
+
+	/**
+	 * Отдаёт ответ 404 напрямую, не через обработчик ошибок Joomla.
+	 *
+	 * В режиме offline ядро Joomla (ExceptionHandler) превращает 404
+	 * в редирект на index.php, что в админке даёт бесконечный цикл.
+	 *
+	 * @param   CMSApplicationInterface  $app  Приложение
+	 *
+	 * @return  void
+	 *
+	 * @since   1.1.1
+	 */
+	private function renderNotFound(CMSApplicationInterface $app): void
+	{
+		$body = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+			. '<title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>';
+
+		$app->setHeader('Status', '404 Not Found', true);
+		$app->setHeader('Content-Type', 'text/html; charset=utf-8', true);
+		$app->setHeader('Content-Length', (string) \strlen($body), true);
+		$app->sendHeaders();
+
+		echo $body;
+
+		$app->close();
+	}
+
+	/**
+	 * Проверяет, ведёт ли URL внутрь клиента administrator.
+	 * Нужно, чтобы редирект не создавал бесконечный цикл.
+	 *
+	 * @param   string  $url  Абсолютный или относительный URL
+	 *
+	 * @return  boolean
+	 *
+	 * @since   1.1.1
+	 */
+	private function isAdminUrl(string $url): bool
+	{
+		$url = trim($url);
+
+		// Пустая цель означает текущую страницу — это цикл
+		if ($url === '')
+		{
+			return true;
+		}
+
+		// Относительный путь Joomla разворачивает от базового URL приложения,
+		// т.е. в админке "index.php" превращается в "/administrator/index.php".
+		if (!preg_match('#^[a-z][a-z0-9+.\-]*://#i', $url) && $url[0] !== '/')
+		{
+			$url = rtrim(Uri::base(true), '/') . '/' . $url;
+		}
+
+		try
+		{
+			$target = Uri::getInstance($url);
+		}
+		catch (\Throwable $e)
+		{
+			return true;
+		}
+
+		$targetHost = strtolower($target->getHost());
+		$siteHost   = strtolower(Uri::getInstance()->getHost());
+
+		// Чужой сайт — цикла в админке быть не может
+		if ($targetHost !== '' && $siteHost !== '' && $targetHost !== $siteHost)
+		{
+			return false;
+		}
+
+		$targetPath = '/' . ltrim($this->normalisePath($target->getPath()), '/');
+		$adminPath  = '/' . trim(Uri::base(true), '/');
+
+		return $targetPath === $adminPath
+			|| strpos($targetPath . '/', $adminPath . '/') === 0;
+	}
+
+	/**
+	 * Убирает из пути сегменты "." и "..".
+	 *
+	 * @param   string  $path  Путь URL
+	 *
+	 * @return  string
+	 *
+	 * @since   1.1.1
+	 */
+	private function normalisePath(string $path): string
+	{
+		$parts = [];
+
+		foreach (explode('/', str_replace('\\', '/', $path)) as $part)
+		{
+			if ($part === '' || $part === '.')
+			{
+				continue;
+			}
+
+			if ($part === '..')
+			{
+				array_pop($parts);
+				continue;
+			}
+
+			$parts[] = $part;
+		}
+
+		return implode('/', $parts);
+	}
 }
