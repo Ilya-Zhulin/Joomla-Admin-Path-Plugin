@@ -85,7 +85,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 *
 	 * @since   1.0.0
 	 */
-	public function onBeforeCompileHead(EventInterface $event = null)
+	public function onBeforeCompileHead(?EventInterface $event = null)
 	{
 		$app = Factory::getApplication();
 
@@ -131,7 +131,7 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 *
 	 * @since   1.0.0
 	 */
-	public function onAfterInitialise(EventInterface $event = null)
+	public function onAfterInitialise(?EventInterface $event = null)
 	{
 		$app = Factory::getApplication();
 
