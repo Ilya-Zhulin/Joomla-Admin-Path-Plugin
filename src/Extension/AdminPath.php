@@ -361,10 +361,11 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	}
 
 	/**
-	 * Отдаёт ответ 404 напрямую, не через обработчик ошибок Joomla.
+	 * Отдаёт штатную страницу 404 Joomla.
 	 *
 	 * В режиме offline ядро Joomla (ExceptionHandler) превращает 404
 	 * в редирект на index.php, что в админке даёт бесконечный цикл.
+	 * Поэтому флаг offline сбрасывается только для текущего запроса.
 	 *
 	 * @param   CMSApplicationInterface  $app  Приложение
 	 *
@@ -374,17 +375,9 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 */
 	private function renderNotFound(CMSApplicationInterface $app): void
 	{
-		$body = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-			. '<title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>';
+		$app->set('offline', 0);
 
-		$app->setHeader('Status', '404 Not Found', true);
-		$app->setHeader('Content-Type', 'text/html; charset=utf-8', true);
-		$app->setHeader('Content-Length', (string) \strlen($body), true);
-		$app->sendHeaders();
-
-		echo $body;
-
-		$app->close();
+		throw new \RuntimeException(Text::_('JERROR_PAGE_NOT_FOUND'), 404);
 	}
 
 	/**
