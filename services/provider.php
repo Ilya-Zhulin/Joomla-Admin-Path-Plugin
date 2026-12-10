@@ -2,6 +2,7 @@
 /*
  * @package    plg_system_adminpath
  * @version    1.2.0
+ * @since      1.0.0
  * @author     Ilya A.Zhulin <ilya.zhulin@hotmail.com>
  * @copyright  ©Ilya A.Zhulin, 2026
  * @license    GNU General Public License version 2 or later;
