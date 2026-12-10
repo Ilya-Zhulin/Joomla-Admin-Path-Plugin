@@ -377,7 +377,15 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	{
 		$app->set('offline', 0);
 
-		throw new \RuntimeException(Text::_('JERROR_PAGE_NOT_FOUND'), 404);
+		$message = Text::_('PLG_SYSTEM_ADMINPATH_NOT_FOUND');
+
+		// Язык ядра в этот момент может быть ещё не загружен
+		if ($message === 'PLG_SYSTEM_ADMINPATH_NOT_FOUND')
+		{
+			$message = 'Page not found';
+		}
+
+		throw new \RuntimeException($message, 404);
 	}
 
 	/**
