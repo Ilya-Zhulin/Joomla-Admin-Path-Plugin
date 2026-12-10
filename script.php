@@ -2,6 +2,7 @@
 /*
  * @package    plg_system_adminpath
  * @version    1.2.0
+ * @since      1.0.0
  * @author     Ilya A.Zhulin <ilya.zhulin@hotmail.com>
  * @copyright  ©Ilya A.Zhulin, 2026
  * @license    GNU General Public License version 2 or later;
@@ -30,6 +31,8 @@ class PlgSystemAdminPathInstallerScript
 	 * Constructor
 	 *
 	 * @param   JAdapterInstance  $adapter  The object responsible for running this script
+	 *
+	 * @since   1.0.0
 	 */
 	public function __construct(InstallerAdapter $adapter) {}
 
@@ -40,6 +43,8 @@ class PlgSystemAdminPathInstallerScript
 	 * @param   JAdapterInstance  $adapter  The object responsible for running this script
 	 *
 	 * @return  boolean  True on success
+	 *
+	 * @since   1.0.0
 	 */
 	public function preflight($route, InstallerAdapter $adapter)
 	{
@@ -63,6 +68,8 @@ class PlgSystemAdminPathInstallerScript
 	 * @param   JAdapterInstance  $adapter  The object responsible for running this script
 	 *
 	 * @return  boolean  True on success
+	 *
+	 * @since   1.1.0  (реализация с напоминанием об IP)
 	 */
 	public function postflight($route, InstallerAdapter $adapter)
 	{
@@ -247,12 +254,24 @@ class PlgSystemAdminPathInstallerScript
 	 * @param   JAdapterInstance  $adapter  The object responsible for running this script
 	 *
 	 * @return  boolean  True on success
+	 *
+	 * @since   1.0.0
 	 */
 	public function install(InstallerAdapter $adapter)
 	{
 		$this->enablePlugin('system', 'adminpath');
 	}
 
+	/**
+	 * Включает плагин после установки или обновления.
+	 *
+	 * @param   string  $folder   Группа плагина
+	 * @param   string  $element  Элемент плагина
+	 *
+	 * @return  void
+	 *
+	 * @since   1.0.0
+	 */
 	private function enablePlugin($folder, $element)
 	{
 		try
@@ -290,6 +309,8 @@ class PlgSystemAdminPathInstallerScript
 	 * @param   JAdapterInstance  $adapter  The object responsible for running this script
 	 *
 	 * @return  boolean  True on success
+	 *
+	 * @since   1.0.0
 	 */
 	public function update(InstallerAdapter $adapter)
 	{
@@ -300,6 +321,8 @@ class PlgSystemAdminPathInstallerScript
 	 * Called on uninstallation
 	 *
 	 * @param   JAdapterInstance  $adapter  The object responsible for running this script
+	 *
+	 * @since   1.0.0
 	 */
 	public function uninstall(InstallerAdapter $adapter) {}
 }
