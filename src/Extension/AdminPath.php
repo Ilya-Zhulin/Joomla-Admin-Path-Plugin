@@ -361,11 +361,12 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	}
 
 	/**
-	 * Отдаёт штатную страницу 404 Joomla.
+	 * Отдаёт минимальную страницу 404 без шаблона и внешних ресурсов.
 	 *
-	 * В режиме offline ядро Joomla (ExceptionHandler) превращает 404
-	 * в редирект на index.php, что в админке даёт бесконечный цикл.
-	 * Поэтому флаг offline сбрасывается только для текущего запроса.
+	 * Боту важен только код ответа, поэтому рендер шаблона Joomla здесь
+	 * не нужен: он дороже и раскрывает, что это админка Joomla.
+	 * Ответ отправляется напрямую, чтобы не попасть в ExceptionHandler,
+	 * который в режиме offline превращает 404 в редирект на index.php.
 	 *
 	 * @param   CMSApplicationInterface  $app  Приложение
 	 *
@@ -375,17 +376,32 @@ class AdminPath extends CMSPlugin implements SubscriberInterface
 	 */
 	private function renderNotFound(CMSApplicationInterface $app): void
 	{
-		$app->set('offline', 0);
-
-		$message = Text::_('PLG_SYSTEM_ADMINPATH_NOT_FOUND');
+		$title = Text::_('PLG_SYSTEM_ADMINPATH_NOT_FOUND');
 
 		// Язык ядра в этот момент может быть ещё не загружен
-		if ($message === 'PLG_SYSTEM_ADMINPATH_NOT_FOUND')
+		if ($title === 'PLG_SYSTEM_ADMINPATH_NOT_FOUND')
 		{
-			$message = 'Page not found';
+			$title = 'Page not found';
 		}
 
-		throw new \RuntimeException($message, 404);
+		$title = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+		$body  = '<!doctype html><html lang="' . $app->getLanguage()->getTag() . '"><head><meta charset="utf-8">'
+			. '<meta name="viewport" content="width=device-width, initial-scale=1">'
+			. '<title>404</title>'
+			. '<style>html,body{margin:0;height:100%}'
+			. 'body{display:flex;align-items:center;justify-content:center;background:#fff;color:#495057;'
+			. 'font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}'
+			. 'main{text-align:center;padding:24px}h1{margin:0 0 8px;font-size:64px;color:#ced4da}p{margin:0}</style>'
+			. '</head><body><main><h1>404</h1><p>' . $title . '</p></main></body></html>';
+
+		$app->setHeader('Status', '404 Not Found', true);
+		$app->setHeader('Content-Type', 'text/html; charset=utf-8', true);
+		$app->setHeader('Content-Length', (string) \strlen($body), true);
+		$app->sendHeaders();
+
+		echo $body;
+
+		$app->close();
 	}
 
 	/**
